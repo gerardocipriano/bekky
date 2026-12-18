@@ -108,6 +108,18 @@ DOTFILES_ONLY_EXCLUDES=(
 EXCLUDE_PATTERNS+=(
   '.local/bin/uv' '.local/bin/uvx' '.local/bin/magika' '.local/bin/iii'
   '.local/bin/rtk' '.local/bin/deno' '.local/bin/__pycache__' 'bin/rclone'
+  '.local/bin/k9s' '.local/bin/tailscale' '.local/bin/tailscaled'
+  '.local/bin/cloud-sql-proxy' '.local/bin/terraform-docs' '.local/bin/tfswitch'
+  '.local/bin/ctop' '.local/bin/lazydocker' '.local/bin/kustomize'
+  '.local/bin/kind' '.local/bin/kubecolor' 'bin/argocd-*'
+)
+# Runtime scaricati dagli agenti (chromium, ffmpeg, python, node: ~2 GB), binari
+# di opencode, output e screenshot delle sessioni, storici di tool secondari.
+# Gli agenti li riscaricano o li rigenerano; la loro config resta nel backup.
+EXCLUDE_PATTERNS+=(
+  '.hermes/tools' '.hermes/installs' '.hermes/sessions' '.opencode/bin'
+  '.opencode-shared/*/out' '.opencode-shared/*/qa' '.opencode-shared/*/tmp_*'
+  '.config/google-chrome-headless' '.qodo/history'
 )
 # Path sensibili -> secrets.tar.enc (relativi a $HOME)
 SECRET_PATHS=(
@@ -127,6 +139,9 @@ REPO_SCAN_DIRS=( "$HOME/code" )
 # File/dir che non vanno MAI nel backup, anche dentro una repo: dipendenze,
 # output di build e cache rigenerabili. Regex estesa sul path relativo a HOME.
 IGNORED_JUNK_RE='(^|/)(node_modules|\.terraform|\.venv|venv|__pycache__|dist|build|target|\.next|\.nuxt|\.angular|coverage|\.pytest_cache|\.mypy_cache|\.ruff_cache|\.gradle|vendor|\.cache|\.codegraph|worktrees|test-results|playwright-report|\.cxx|\.tmp|\.vite|binaries)(/|$)|\.(pyc|o|so|tsbuildinfo)$'
+# Screenshot dei test UI negli handoff e video in cache: pesano GB, non si
+# comprimono e si rigenerano.
+IGNORED_JUNK_RE+='|(^|/)handoff/(.*/)?shots/|(^|/)storage/cache_videos/'
 # Sopra questa soglia (MiB) i file non entrano nel backup delle repo
 CONFSYNC_MAX_FILE_MB=${CONFSYNC_MAX_FILE_MB:-20}
 # Sotto-dir di REPO_SCAN_DIRS escluse dal backup dei file fuori repo (relative a HOME)

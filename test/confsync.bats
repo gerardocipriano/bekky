@@ -833,3 +833,34 @@ FAKE
   [[ "$output" != *".claude/plugins/marketplaces"* ]]
   [[ "$output" != *".claude/plugins/cache"* ]]
 }
+
+@test "backup completo: runtime degli agenti, binari e screenshot degli handoff restano fuori" {
+  tmp="$(mktemp -d)"; h="$tmp/home"; make_quick_fixture "$h"
+  mkdir -p "$h/.hermes/tools/node/bin" "$h/.hermes/sessions" "$h/.opencode/bin" \
+           "$h/.opencode-shared/proj/out" "$h/.opencode-shared/proj/notes" "$h/.local/bin" "$h/bin/argocd-2.0"
+  echo bin > "$h/.hermes/tools/node/bin/node"; echo s > "$h/.hermes/sessions/s.json"
+  echo "model: x" > "$h/.hermes/config.yaml"; echo bin > "$h/.opencode/bin/opencode"
+  echo png > "$h/.opencode-shared/proj/out/shot.png"; echo nota > "$h/.opencode-shared/proj/notes/n.md"
+  echo bin > "$h/.local/bin/k9s"; printf '#!/bin/sh\n' > "$h/.local/bin/mio.sh"; echo bin > "$h/bin/argocd-2.0/argocd"
+  r="$h/code/misc/app"; mkdir -p "$r/handoff/t1/shots"
+  ( cd "$r"; git init -q; git remote add origin https://example.com/app.git )
+  echo png > "$r/handoff/t1/shots/a.png"; echo stato > "$r/handoff/t1/STATUS.md"
+  export FAKE_BUCKET_DIR="$tmp/bucket"; mkdir -p "$FAKE_BUCKET_DIR"
+  mkdir -p "$tmp/bin"; make_fs_gsutil "$tmp/bin" "$FAKE_BUCKET_DIR"
+  env HOME="$h" CONFSYNC_PASSPHRASE=tp CONFSYNC_BUCKET=gs://testbucket \
+      PATH="$tmp/bin:$PATH" CONFSYNC_WORKDIR_KEEP="$tmp/work" bash "$CONFSYNC" backup
+  for a in dotfiles repo-localfiles; do
+    env CONFSYNC_PASSPHRASE=tp bash -c 'source "$0" --source-only; decrypt_unpack "$1" "$2"' \
+        "$CONFSYNC" "$tmp/work/$a.tar.enc" "$tmp/ext"
+  done
+  e="$tmp/ext"
+  # config e file scritti a mano restano
+  [ -f "$e/.hermes/config.yaml" ]
+  [ -f "$e/.opencode-shared/proj/notes/n.md" ]
+  [ -f "$e/.local/bin/mio.sh" ]
+  [ -f "$e/code/misc/app/handoff/t1/STATUS.md" ]
+  # runtime, binari e screenshot fuori
+  [ ! -e "$e/.hermes/tools" ]; [ ! -e "$e/.hermes/sessions" ]; [ ! -e "$e/.opencode/bin" ]
+  [ ! -e "$e/.opencode-shared/proj/out" ]; [ ! -e "$e/.local/bin/k9s" ]; [ ! -e "$e/bin/argocd-2.0" ]
+  [ ! -e "$e/code/misc/app/handoff/t1/shots" ]
+}
