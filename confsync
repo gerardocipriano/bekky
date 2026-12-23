@@ -431,6 +431,16 @@ decrypt_unpack() {
     | tar -C "$dest" "$@" -xf -
 }
 
+# decrypt_list <archivio>: elenco dei path dell'archivio su stdout, senza
+# scrivere il chiaro su disco (stessa decifratura di decrypt_unpack).
+decrypt_list() {
+  local in="$1"
+  local pass; pass="$(get_passphrase)"
+  openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -pass fd:3 -in "$in" 3<<<"$pass" \
+    | eval "$(_decomp_cmd)" \
+    | tar -tf -
+}
+
 is_secret_path() {
   local rel="$1" pat
   for pat in "${SECRET_PATTERNS[@]}"; do
@@ -609,8 +619,18 @@ GSUTIL() {
   fi
 }
 
+# Senza "latest" il backup e' il primo: sha vuoto. Qualunque altro errore di
+# gsutil (reauth scaduto, rete, permessi) deve fermare il backup e dirlo.
 gcs_latest_sha() {
-  local ts; ts="$(GSUTIL cat "$BUCKET/$HOSTNAME_TAG/latest" 2>/dev/null || true)"
+  local ts rc=0
+  ts="$(GSUTIL cat "$BUCKET/$HOSTNAME_TAG/latest" 2>&1)" || rc=$?
+  if [ "$rc" -ne 0 ]; then
+    grep -qE 'No URLs matched|NotFound|404' <<<"$ts" && { echo ""; return 0; }
+    if grep -q 'ReauthUnattendedError' <<<"$ts"; then
+      die "gsutil: reauth scaduto, serve 'gcloud auth login' interattivo"
+    fi
+    die "gsutil non legge il bucket: $(grep -m1 -E 'Exception|ERROR|denied|Error' <<<"$ts" || tail -1 <<<"$ts")"
+  fi
   [ -n "$ts" ] || { echo ""; return 0; }
   GSUTIL cat "$BUCKET/$HOSTNAME_TAG/$ts/BUNDLE.sha" 2>/dev/null || echo ""
 }
@@ -651,6 +671,12 @@ verify_manifest() {
 cmd_backup() {
   if [ "${1:-}" = --quick ]; then shift; cmd_backup_quick "$@"; return; fi
   require_deps; require_bucket; resolve_passphrase
+  # set -e uccide il backup senza una parola: l'ERR trap lascia la riga dove e' successo
+  # (solo funzione e riga, mai il comando: potrebbe contenere la passphrase)
+  set -E
+  # Nelle subshell tace: li' un exit 1 puo' essere normale (grep senza match), e
+  # un fallimento vero risale comunque alla shell principale.
+  trap 'rc=$?; [ "$BASH_SUBSHELL" -ne 0 ] || printf "ERRORE: comando fallito in %s (riga %s, exit %s)\n" "${FUNCNAME[0]:-main}" "$LINENO" "$rc" >&2' ERR
   local ts; ts="$(date -u +%Y%m%dT%H%M%SZ)"
   local work; work="${CONFSYNC_WORKDIR_KEEP:-$(mktemp -d)}"; mkdir -p "$work"
   # shellcheck disable=SC2064  # espansione immediata voluta: $work fuori scope all'EXIT

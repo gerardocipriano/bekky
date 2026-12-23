@@ -864,3 +864,50 @@ FAKE
   [ ! -e "$e/.opencode-shared/proj/out" ]; [ ! -e "$e/.local/bin/k9s" ]; [ ! -e "$e/bin/argocd-2.0" ]
   [ ! -e "$e/code/misc/app/handoff/t1/shots" ]
 }
+
+# gsutil finto: "cat" fallisce con il messaggio in $CAT_ERR, il resto va su filesystem
+_gsutil_cat_fails() {
+  local tmp="$1"
+  mkdir -p "$tmp/bin" "$tmp/bucket"
+  make_fs_gsutil "$tmp/bin" "$tmp/bucket"
+  mv "$tmp/bin/gsutil" "$tmp/bin/gsutil-fs"
+  cat > "$tmp/bin/gsutil" <<'STUB'
+#!/usr/bin/env bash
+args=("$@"); [ "${args[0]}" = "-m" ] && args=("${args[@]:1}")
+if [ "${args[0]}" = cat ]; then printf '%s\n' "$CAT_ERR" >&2; exit 1; fi
+exec "$(dirname "$0")/gsutil-fs" "$@"
+STUB
+  chmod +x "$tmp/bin/gsutil"
+}
+
+@test "backup: un errore di gsutil sul bucket (reauth) ferma tutto e lo dice" {
+  tmp="$(mktemp -d)"; _gsutil_cat_fails "$tmp"
+  mkdir -p "$tmp/home"; echo "alias x=y" > "$tmp/home/.zshrc"
+  run env HOME="$tmp/home" CONFSYNC_PASSPHRASE=tp CONFSYNC_BUCKET=gs://testbucket \
+      PATH="$tmp/bin:$PATH" CAT_ERR="ReauthUnattendedError: reauth needed" bash "$CONFSYNC" backup
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"reauth scaduto"* ]]
+  [ ! -e "$tmp/bucket/$(hostname)/latest" ]
+}
+
+@test "backup: primo backup (nessun latest nel bucket) prosegue e carica" {
+  tmp="$(mktemp -d)"; _gsutil_cat_fails "$tmp"
+  mkdir -p "$tmp/home"; echo "alias x=y" > "$tmp/home/.zshrc"
+  run env HOME="$tmp/home" CONFSYNC_PASSPHRASE=tp CONFSYNC_BUCKET=gs://testbucket \
+      PATH="$tmp/bin:$PATH" CAT_ERR="CommandException: No URLs matched: gs://testbucket/x/latest" bash "$CONFSYNC" backup
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"backup completato"* ]]
+  [[ "$output" != *"comando fallito"* ]]
+}
+
+@test "backup: un comando che fallisce lascia funzione e riga, mai la passphrase" {
+  tmp="$(mktemp -d)"; _gsutil_cat_fails "$tmp"
+  mkdir -p "$tmp/home"; echo "alias x=y" > "$tmp/home/.zshrc"
+  # tar >= 2 e' fatale: un percorso illeggibile come radice non lo e', quindi simuliamo con tar finto
+  printf '#!/usr/bin/env bash\nexit 2\n' > "$tmp/bin/tar"; chmod +x "$tmp/bin/tar"
+  run env HOME="$tmp/home" CONFSYNC_PASSPHRASE=passphrase-segreta-xyz CONFSYNC_BUCKET=gs://testbucket \
+      PATH="$tmp/bin:$PATH" CAT_ERR="No URLs matched" bash "$CONFSYNC" backup
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"ERRORE: comando fallito"* ]]
+  [[ "$output" != *"passphrase-segreta-xyz"* ]]
+}

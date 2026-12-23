@@ -1,0 +1,24 @@
+name: test
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [confsync, quick, ui, drill, cron]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Dipendenze
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq bats shellcheck zstd git
+      - name: shellcheck
+        run: shellcheck confsync lib/*.sh scripts/*.sh test/*.sh test/helper.bash
+      - name: bats
+        run: bats test/${{ matrix.suite }}.bats

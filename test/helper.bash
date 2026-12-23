@@ -55,6 +55,7 @@ case "$cmd" in
       gs://*/) for e in $(ls "$(to_fs "${args[1]}")" 2>/dev/null); do echo "${args[1]}$e"; done ;;
       *) ls "$(to_fs "${args[1]}")" 2>/dev/null || true ;;
     esac ;;
+  du) du -sb "$(to_fs "${args[2]}")" 2>/dev/null | awk '{print $1"  "}' ;;
   rm)
     for u in "${args[@]:1}"; do [ "$u" = -r ] || rm -rf "$(to_fs "$u")"; done ;;
 esac

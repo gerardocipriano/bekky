@@ -85,7 +85,8 @@ fi
 
 if [ "$APPLY" -eq 1 ]; then
   echo "applicato (originali in *.rehome-bak)"
-  command -v systemctl >/dev/null && systemctl --user daemon-reload 2>/dev/null
+  # Senza systemd o senza bus utente non e' un errore
+  if command -v systemctl >/dev/null; then systemctl --user daemon-reload 2>/dev/null || true; fi
 else
   echo "dry-run: rilancia con --apply per scrivere"
 fi

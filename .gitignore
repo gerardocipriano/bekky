@@ -9,3 +9,7 @@
 # config locale con dati di infrastruttura — vedi config.example
 config
 last-run.log
+
+# cache Python
+__pycache__/
+*.pyc

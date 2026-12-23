@@ -236,6 +236,43 @@ pubblicata"). Il quick di fine sessione non lo lancia: un commit a sessione è
 rumore.
 
 Log dell'ultima esecuzione (agent-config e backup): `~/.config/confsync/last-run.log`.
+Finisce sempre con una riga `== esito: ok|FALLITO ... ==`; il log della run
+precedente resta in `last-run.log.prev`. Se all'avvio il log precedente non ha
+la riga di esito, la run è morta a metà (kill, spegnimento, sospensione) e parte
+una notifica. Una sola run alla volta (`cron.lock`); il backup ha un limite di
+durata (`CONFSYNC_BACKUP_TIMEOUT`, default 3h).
+I file di lavoro, segreti in chiaro compresi, stanno in una cartella con permessi
+700 sotto `/var/tmp` e vengono cancellati a fine run: `/tmp` può essere in RAM e
+riempirsi. Se il tuo disco non è cifrato, scegli un'altra base con
+`CONFSYNC_STAGING_BASE`.
+
+### Notifica Telegram (opzionale)
+
+Al fallimento il cron può scrivere anche su Telegram. In `~/.config/confsync/config`:
+
+```bash
+export CONFSYNC_TELEGRAM_ENV="/percorso/telegram.env"   # TELEGRAM_BOT_TOKEN e TELEGRAM_CHAT_ID
+```
+
+Il file env viene letto a ogni invio. Il token passa a `curl` da stdin e non
+compare mai in log, argomenti o messaggi d'errore. Senza la variabile non succede nulla.
+
+### Prova di ripristino
+
+`scripts/restore-drill.sh` scarica l'ultimo backup completo in una cartella
+temporanea (700, mai dentro la HOME), lo decifra in streaming, controlla
+checksum, età e conteggi minimi (dotfiles, secrets, repo) e verifica a campione
+alcuni `git bundle`. Stampa solo conteggi, non scrive nella HOME né sul bucket e
+cancella i dati in chiaro all'uscita; i residui di una run uccisa spariscono
+alla successiva. Serve spazio per scaricare tutto il backup: con `/tmp` in RAM
+usa `DRILL_TMPDIR`. Al fallimento notifica come il cron.
+Soglie: `DRILL_MIN_DOTFILES`, `DRILL_MIN_SECRETS`, `DRILL_MIN_REPOS`,
+`DRILL_SAMPLE`, `DRILL_MAX_AGE_DAYS`. Esecuzione mensile:
+
+```cron
+# Primo del mese alle 14:17, con limite di 2 ore
+17 14 1 * * DRILL_TMPDIR=/var/tmp timeout 2h /home/USER/code/misc/bekky/scripts/restore-drill.sh >> /home/USER/.config/confsync/drill.log 2>&1
+```
 
 ### Config degli agenti: git e bucket
 
