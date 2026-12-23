@@ -80,6 +80,8 @@ unset _e
 TAR_ANCHORED_EXCLUDES+=(
   '.claude/projects/*/*.jsonl'
   '.claude/projects/*/????????-????-????-????-????????????'
+  # Un file per ogni worker lanciato (oltre 180.000), scritti e cancellati di continuo
+  '.iii/run'
 )
 # App pesanti: stato/cache voluminoso e non portabile (no customizzazioni utili).
 # Escluse per tenere il backup piccolo/economico (vedi requisito costo minimo).

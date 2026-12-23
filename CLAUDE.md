@@ -42,5 +42,7 @@ lanciato il bootstrap: digli di eseguire
 - `gh` tiene il token nel keyring del desktop, che non si porta su un altro
   PC: il quick lo esporta cifrato (`exports.tar.enc`). Nei test serve
   `CONFSYNC_NO_EXPORTS=1`, perché gh legge il keyring della sessione, non HOME.
+- `cmd; ec=$?` sotto `set -e` non arriva mai a `ec=$?`: si scrive `cmd || ec=$?`.
+  Per questo un file sparito durante `tar` (exit 1) fermava tutto il backup.
 - Non modificare `confsync` mentre gira: bash legge lo script a pezzi e un
   edit a metà produce errori senza senso (`onfig: command not found`).

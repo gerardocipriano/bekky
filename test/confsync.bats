@@ -911,3 +911,46 @@ STUB
   [[ "$output" == *"ERRORE: comando fallito"* ]]
   [[ "$output" != *"passphrase-segreta-xyz"* ]]
 }
+
+# tar vero, ma sulla creazione di archivi esce col codice scelto, come fa GNU tar
+# quando un file sparisce (1) o c'e' un errore fatale (2).
+make_tar_rc() {
+  local real; real="$(command -v tar)"
+  cat > "$1/tar" <<EOF
+#!/usr/bin/env bash
+"$real" "\$@" || exit \$?
+case " \$* " in *" -cf "*) exit $2 ;; esac
+EOF
+  chmod +x "$1/tar"
+}
+
+@test "backup: un file sparito durante la lettura (tar exit 1) non ferma il backup, exit 2 si'" {
+  T="$(mktemp -d)"; FH="$T/home"; mkdir -p "$FH" "$T/bin" "$T/bucket"
+  echo "alias x=y" > "$FH/.zshrc"
+  make_fs_gsutil "$T/bin" "$T/bucket"
+  make_tar_rc "$T/bin" 1
+  run env HOME="$FH" TMPDIR="$T" CONFSYNC_PASSPHRASE=tp CONFSYNC_BUCKET=gs://testbucket \
+      PATH="$T/bin:$PATH" bash "$CONFSYNC" backup
+  [ "$status" -eq 0 ]
+  [ -s "$T/bucket/$(hostname)/latest" ]
+  rm -rf "$T/bucket"; mkdir "$T/bucket"
+  make_tar_rc "$T/bin" 2
+  run env HOME="$FH" TMPDIR="$T" CONFSYNC_PASSPHRASE=tp CONFSYNC_BUCKET=gs://testbucket \
+      PATH="$T/bin:$PATH" bash "$CONFSYNC" backup
+  [ "$status" -ne 0 ]
+  [ ! -e "$T/bucket/$(hostname)/latest" ]
+  rm -rf "$T"
+}
+
+@test "backup: lo stato dei worker in ~/.iii/run resta fuori, la config di ~/.iii no" {
+  T="$(mktemp -d)"; mkdir -p "$T/home/.iii/run" "$T/home/progetto/.iii/run"
+  echo a > "$T/home/.iii/run/worker-1-1.json"; echo b > "$T/home/.iii/telemetry.yaml"
+  echo c > "$T/home/progetto/.iii/run/tieni"
+  run env CONFSYNC_PASSPHRASE=tp bash -c 'source "$0" --source-only
+    PACK_DOTFILES=1 pack_encrypt "$1/home" "$1/o.enc" .iii progetto && decrypt_list "$1/o.enc"' "$CONFSYNC" "$T"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *".iii/telemetry.yaml"* ]]
+  [[ "$output" == *"progetto/.iii/run/tieni"* ]]
+  [[ "$output" != *"worker-1-1"* ]]
+  rm -rf "$T"
+}
